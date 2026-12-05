@@ -260,7 +260,26 @@ return {
   app,
 };
 
-}
+  }
+  
+    async getMyApps(userId: string) {
+    const userApps = await this.prisma.userApp.findMany({
+      where: {
+        userId,
+      },
+      orderBy: {
+        addedAt: 'desc',
+      },
+      include: {
+        app: true,
+      },
+    });
+  
+    return {
+      count: userApps.length,
+      apps: userApps,
+    };
+  }
 
 async addExistingApp(userId: string, dto: AddAppDto) {
 const packageName = this.extractPackageName(

@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Get,
   Post,
   UseGuards,
 } from '@nestjs/common';
@@ -25,6 +26,14 @@ export class AppsController {
     private readonly appsService: AppsService,
   ) {}
 
+  @Get('me')
+  getMyApps(
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.appsService.getMyApps(user.sub);
+  }
+
+  
   @Post('lookup')
   lookupApp(
     @CurrentUser() user: AuthenticatedUser,
