@@ -12,6 +12,9 @@ RUN npm ci
 
 COPY . .
 
+# Temporary DATABASE_URL for Prisma Client generation
+ENV DATABASE_URL="file:./dev.db"
+
 RUN npx prisma generate
 
 RUN npm run build
