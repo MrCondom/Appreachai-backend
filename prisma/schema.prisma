@@ -1,0 +1,402 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// 1. USERS
+// ==========================================
+
+model User {
+  id                String  @id @default(cuid())
+  googleId          String  @unique
+  email             String  @unique
+  name              String?
+  picture           String?
+  role              String  @default("USER")
+  status            String  @default("ACTIVE")
+  interfaceLanguage String  @default("en")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  apps               UserApp[]
+  refreshRequests    RefreshRequest[]
+  refreshProcessed   RefreshRequest[]           @relation("RefreshProcessor")
+  aiReports          AIReport[]
+  creditWallet       CreditWallet?
+  creditTransactions CreditTransaction[]
+  payments           Payment[]
+  advertisements     Advertisement[]
+  adInteractions     AdvertisementInteraction[]
+  feedbackSubmitted  AppFeedback[]              @relation("FeedbackSubmitter")
+  feedbackReviewed   AppFeedback[]              @relation("FeedbackReviewer")
+  adminActivities    AdminActivity[]            @relation("AdminActor")
+
+  @@index([email])
+  @@index([role])
+  @@index([status])
+}
+
+// ==========================================
+// 2. PLAY STORE APPS
+// ==========================================
+
+model App {
+  id           String @id @default(cuid())
+  packageName  String @unique
+  playStoreUrl String
+
+  title           String
+  developer       String?
+  iconUrl         String?
+  description     String?
+  category        String?
+  rating          Float?
+  ratingsCount    Int?
+  downloads       String?
+  contentRating   String?
+  listingLanguage String?
+  storeCountry    String?
+
+  lastFetchedAt DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  users           UserApp[]
+  snapshots       AppSnapshot[]
+  refreshRequests RefreshRequest[]
+  aiReports       AIReport[]
+  advertisements  Advertisement[]
+  feedback        AppFeedback[]
+
+  @@index([title])
+  @@index([developer])
+  @@index([category])
+}
+
+// ==========================================
+// 3. USER-APP RELATIONSHIP
+// ==========================================
+
+model UserApp {
+  id String @id @default(cuid())
+
+  userId String
+  appId  String
+
+  addedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  app  App  @relation(fields: [appId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, appId])
+  @@index([userId])
+  @@index([appId])
+}
+
+// ==========================================
+// 4. PLAY STORE LISTING SNAPSHOTS
+// ==========================================
+
+model AppSnapshot {
+  id String @id @default(cuid())
+
+  appId String
+
+  title           String?
+  developer       String?
+  description     String?
+  iconUrl         String?
+  category        String?
+  rating          Float?
+  ratingsCount    Int?
+  downloads       String?
+  contentRating   String?
+  listingLanguage String?
+  storeCountry    String?
+
+  rawJson String
+
+  source    String   @default("SERPAPI")
+  fetchedAt DateTime @default(now())
+
+  app App @relation(fields: [appId], references: [id], onDelete: Cascade)
+
+  refreshRequests RefreshRequest[]
+  aiReports       AIReport[]
+
+  @@index([appId])
+  @@index([fetchedAt])
+}
+
+// ==========================================
+// 5. LISTING REFRESH REQUESTS
+// ==========================================
+
+model RefreshRequest {
+  id String @id @default(cuid())
+
+  appId  String
+  userId String
+
+  status      String  @default("PENDING")
+  requestNote String?
+
+  snapshotId String?
+
+  requestedAt DateTime  @default(now())
+  processedAt DateTime?
+
+  processedById String?
+
+  app  App  @relation(fields: [appId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  snapshot AppSnapshot? @relation(fields: [snapshotId], references: [id], onDelete: SetNull)
+
+  processedBy User? @relation("RefreshProcessor", fields: [processedById], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([appId])
+  @@index([userId])
+  @@index([requestedAt])
+}
+
+// ==========================================
+// 6. AI REPORTS
+// ==========================================
+
+model AIReport {
+  id String @id @default(cuid())
+
+  userId String
+  appId  String
+
+  snapshotId String?
+
+  analysisType String
+  language     String
+
+  prompt   String?
+  response String
+
+  creditsCharged Int @default(0)
+
+  status String @default("COMPLETED")
+
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  app  App  @relation(fields: [appId], references: [id], onDelete: Cascade)
+
+  snapshot AppSnapshot? @relation(fields: [snapshotId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([appId])
+  @@index([analysisType])
+  @@index([createdAt])
+}
+
+// ==========================================
+// 7. CREDIT WALLETS
+// ==========================================
+
+model CreditWallet {
+  id String @id @default(cuid())
+
+  userId String @unique
+
+  aiCredits          Int @default(0)
+  advertisingCredits Int @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  transactions CreditTransaction[]
+}
+
+// ==========================================
+// 8. CREDIT TRANSACTIONS
+// ==========================================
+
+model CreditTransaction {
+  id String @id @default(cuid())
+
+  userId   String
+  walletId String
+
+  paymentId String?
+
+  creditType      String
+  transactionType String
+
+  amount       Int
+  balanceAfter Int
+
+  description String?
+
+  createdAt DateTime @default(now())
+
+  user   User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  wallet CreditWallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
+
+  payment Payment? @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([walletId])
+  @@index([creditType])
+  @@index([createdAt])
+}
+
+// ==========================================
+// 9. PAYMENTS
+// ==========================================
+
+model Payment {
+  id String @id @default(cuid())
+
+  userId String
+
+  provider String @default("GOOGLE_PLAY")
+
+  productId     String
+  purchaseToken String @unique
+
+  orderId      String?
+  purchaseTime DateTime?
+
+  status String @default("COMPLETED")
+
+  creditsPurchased Int
+  creditType       String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  transactions CreditTransaction[]
+
+  @@index([userId])
+  @@index([status])
+  @@index([productId])
+}
+
+// ==========================================
+// 10. ADVERTISEMENTS
+// ==========================================
+
+model Advertisement {
+  id String @id @default(cuid())
+
+  appId  String
+  userId String
+
+  status String @default("PENDING")
+
+  creditsSpent  Int
+  durationHours Int
+
+  startsAt DateTime?
+  endsAt   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  app  App  @relation(fields: [appId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  interactions AdvertisementInteraction[]
+
+  @@index([status])
+  @@index([appId])
+  @@index([userId])
+  @@index([endsAt])
+}
+
+// ==========================================
+// 11. ADVERTISEMENT INTERACTIONS
+// ==========================================
+
+model AdvertisementInteraction {
+  id String @id @default(cuid())
+
+  advertisementId String
+  userId          String
+
+  interactionType String
+
+  createdAt DateTime @default(now())
+
+  advertisement Advertisement @relation(fields: [advertisementId], references: [id], onDelete: Cascade)
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([advertisementId])
+  @@index([userId])
+  @@index([interactionType])
+  @@index([createdAt])
+}
+
+// ==========================================
+// 12. PRIVATE APP FEEDBACK
+// ==========================================
+
+model AppFeedback {
+  id String @id @default(cuid())
+
+  appId  String
+  userId String
+
+  reviewedById String?
+
+  feedback String
+
+  status String @default("PENDING")
+
+  rewardCredits Int     @default(0)
+  rewardIssued  Boolean @default(false)
+
+  createdAt  DateTime  @default(now())
+  reviewedAt DateTime?
+
+  app App @relation(fields: [appId], references: [id], onDelete: Cascade)
+
+  user User @relation("FeedbackSubmitter", fields: [userId], references: [id], onDelete: Cascade)
+
+  reviewedBy User? @relation("FeedbackReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([appId])
+  @@index([userId])
+  @@index([status])
+}
+
+// ==========================================
+// 13. ADMIN ACTIVITY LOG
+// ==========================================
+
+model AdminActivity {
+  id String @id @default(cuid())
+
+  adminId String
+
+  action     String
+  targetType String?
+  targetId   String?
+
+  description String?
+
+  createdAt DateTime @default(now())
+
+  admin User @relation("AdminActor", fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId])
+  @@index([action])
+  @@index([createdAt])
+}
